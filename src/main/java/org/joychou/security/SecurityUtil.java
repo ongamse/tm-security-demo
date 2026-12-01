@@ -12,12 +12,18 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLDecoder;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 
 public class SecurityUtil {
 
     private static final Pattern FILTER_PATTERN = Pattern.compile("^[a-zA-Z0-9_/\\.-]+$");
+    private static final Pattern OPTION_PATTERN = Pattern.compile("^-[a-zA-Z]+$");
+    private static final Set<String> ALLOWED_COMMANDS = new HashSet<String>(
+            Arrays.asList("whoami", "pwd", "date", "id", "hostname", "uname", "ls"));
     private static Logger logger = LoggerFactory.getLogger(SecurityUtil.class);
 
 
@@ -29,6 +35,126 @@ public class SecurityUtil {
      */
     public static boolean isHttp(String url) {
         return url.startsWith("http://") || url.startsWith("https://");
+    }
+
+
+    /**
+     * Check that a value is safe to place in an HTTP response header (no CR, LF or other
+     * control characters, which would allow header injection / response splitting).
+     * A null value injects nothing and is considered safe.
+     *
+     * @param value header value
+     * @return true if the value contains no control characters (horizontal tab is allowed)
+     */
+    public static boolean isSafeHeaderValue(String value) {
+        if (value == null) {
+            return true;
+        }
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if ((ch < 0x20 && ch != '\t') || ch == 0x7f) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+
+    /**
+     * Check a request Origin against the configured CORS allowlist
+     * (joychou.security.cors.allowed.origins) using an exact string comparison.
+     * No suffix / contains / regex matching, and wildcard or "null" entries are ignored.
+     *
+     * @param origin value of the request Origin header
+     * @return true only if the origin exactly equals a configured trusted origin
+     */
+    public static boolean isAllowedCorsOrigin(String origin) {
+        if (origin == null || !isSafeHeaderValue(origin)) {
+            return false;
+        }
+        String[] allowed = WebConfig.getCorsAllowedOrigins();
+        if (allowed == null) {
+            return false;
+        }
+        for (String candidate : allowed) {
+            if (candidate == null) {
+                continue;
+            }
+            String trusted = candidate.trim();
+            if (trusted.isEmpty() || "*".equals(trusted) || "null".equals(trusted)) {
+                continue;
+            }
+            if (trusted.equals(origin)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    /**
+     * Strictly parse an absolute http/https url. Rejects control characters (CR/LF), backslashes,
+     * userinfo ("user@host" tricks), a missing host and any non http/https scheme.
+     *
+     * @param url url
+     * @return the parsed URI, or null if the url is not a strict absolute http/https url
+     */
+    private static URI parseStrictHttpUri(String url) {
+        if (url == null || !isSafeHeaderValue(url) || url.indexOf('\\') != -1 || !isHttp(url)) {
+            return null;
+        }
+        try {
+            URI uri = new URI(url);
+            String scheme = uri.getScheme();
+            if (scheme == null || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))) {
+                return null;
+            }
+            if (uri.getHost() == null || uri.getRawUserInfo() != null) {
+                return null;
+            }
+            return uri;
+        } catch (URISyntaxException e) {
+            return null;
+        }
+    }
+
+
+    /**
+     * Get the lower-cased host of a strict absolute http/https url.
+     *
+     * @param url url
+     * @return host, or null if the url is not a strict absolute http/https url
+     */
+    public static String getStrictHttpHost(String url) {
+        URI uri = parseStrictHttpUri(url);
+        return uri == null ? null : uri.getHost().toLowerCase();
+    }
+
+
+    /**
+     * Check that a redirect destination is either a same-site relative path or an absolute
+     * http/https url whose host is allowed by {@link #checkURL(String)}.
+     * Protocol-relative urls ("//host"), backslash tricks, userinfo tricks and CR/LF are rejected.
+     *
+     * @param url redirect destination
+     * @return true if it is safe to redirect to
+     */
+    public static boolean isSafeRedirectTarget(String url) {
+        if (url == null || url.isEmpty()) {
+            return false;
+        }
+        if (url.charAt(0) == '/') {
+            if (url.startsWith("//") || url.indexOf('\\') != -1 || !isSafeHeaderValue(url)) {
+                return false;
+            }
+            try {
+                URI uri = new URI(url);
+                return uri.getScheme() == null && uri.getRawAuthority() == null;
+            } catch (URISyntaxException e) {
+                return false;
+            }
+        }
+        return parseStrictHttpUri(url) != null && checkURL(url) != null;
     }
 
 
@@ -205,6 +331,39 @@ public class SecurityUtil {
         }
 
         return input;
+    }
+
+
+    /**
+     * Parse a user supplied command line into an argv array for a process API that does not use a shell.
+     * The program must be on a fixed allowlist and every argument must match {@link #FILTER_PATTERN}
+     * and must not start with '-' unless it is a short option made of letters (e.g. -la).
+     *
+     * @param cmdLine user supplied command line
+     * @return argv array, or null if the command is not allowed
+     */
+    public static String[] safeCommand(String cmdLine) {
+        if (cmdLine == null) {
+            return null;
+        }
+        String trimmed = cmdLine.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        String[] argv = trimmed.split("\\s+");
+        if (!ALLOWED_COMMANDS.contains(argv[0])) {
+            return null;
+        }
+        for (int i = 1; i < argv.length; i++) {
+            String arg = argv[i];
+            if (!FILTER_PATTERN.matcher(arg).matches()) {
+                return null;
+            }
+            if (arg.startsWith("-") && !OPTION_PATTERN.matcher(arg).matches()) {
+                return null;
+            }
+        }
+        return argv;
     }
 
 

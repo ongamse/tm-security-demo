@@ -40,7 +40,7 @@ public class CustomCorsProcessor extends DefaultCorsProcessor {
      */
     private String customCheckOrigin(String requestOrigin) {
 
-        if ( SecurityUtil.checkURL(requestOrigin) != null) {
+        if (SecurityUtil.isAllowedCorsOrigin(requestOrigin)) {
             logger.info("[+] Origin: "  + requestOrigin );
             return requestOrigin;
         }

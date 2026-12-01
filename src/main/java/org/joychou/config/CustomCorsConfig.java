@@ -1,6 +1,7 @@
 package org.joychou.config;
 
 import org.joychou.security.CustomCorsProcessor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.web.WebMvcRegistrationsAdapter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -9,8 +10,17 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurerAdapter;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Configuration
 public class CustomCorsConfig extends WebMvcRegistrationsAdapter {
+
+    /**
+     * Exact-match trusted origins from application.properties (joychou.security.cors.allowed.origins).
+     */
+    @Value("${joychou.security.cors.allowed.origins:}")
+    private String[] allowedOrigins;
 
     /**
      * 设置cors origin白名单。区分http和https，并且默认不会拦截同域请求。
@@ -20,10 +30,18 @@ public class CustomCorsConfig extends WebMvcRegistrationsAdapter {
         return new WebMvcConfigurerAdapter() {
             @Override
             public void addCorsMappings(CorsRegistry registry) {
-                // 为了支持一级域名，重写了checkOrigin
-                //String[] allowOrigins = {"joychou.org", "http://test.joychou.me"};
+                // 只允许配置的白名单origin(精确匹配)，不允许通配符，因为同时开启了allowCredentials
+                List<String> trusted = new ArrayList<String>();
+                if (allowedOrigins != null) {
+                    for (String o : allowedOrigins) {
+                        String t = o == null ? "" : o.trim();
+                        if (!t.isEmpty() && !"*".equals(t) && !"null".equals(t)) {
+                            trusted.add(t);
+                        }
+                    }
+                }
                 registry.addMapping("/cors/sec/webMvcConfigurer") // /**表示所有路由path
-                        //.allowedOrigins(allowOrigins)
+                        .allowedOrigins(trusted.toArray(new String[0]))
                         .allowedMethods("GET", "POST")
                         .allowCredentials(true);
             }

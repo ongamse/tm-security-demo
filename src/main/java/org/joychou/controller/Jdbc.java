@@ -1,9 +1,11 @@
 package org.joychou.controller;
 
 import lombok.extern.slf4j.Slf4j;
+import org.joychou.security.SecurityUtil;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URI;
 import java.sql.DriverManager;
 
 /**
@@ -22,6 +24,7 @@ public class Jdbc {
         byte[] b = java.util.Base64.getDecoder().decode(jdbcUrlBase64);
         String jdbcUrl = new String(b);
         log.info(jdbcUrl);
+        checkJdbcHost(jdbcUrl);
         DriverManager.getConnection(jdbcUrl);
     }
 
@@ -31,6 +34,21 @@ public class Jdbc {
         byte[] b = java.util.Base64.getDecoder().decode(jdbcUrlBase64);
         String jdbcUrl = new String(b);
         log.info(jdbcUrl);
+        checkJdbcHost(jdbcUrl);
         DriverManager.getConnection(jdbcUrl);
+    }
+
+    /**
+     * Reject jdbc urls without a single parsable host, or whose host resolves to an internal address.
+     */
+    private static void checkJdbcHost(String jdbcUrl) throws Exception {
+        if (jdbcUrl == null || !jdbcUrl.startsWith("jdbc:")) {
+            throw new IllegalArgumentException("[-] SSRF check failed");
+        }
+        URI uri = new URI(jdbcUrl.substring("jdbc:".length()));
+        String host = uri.getHost();
+        if (host == null || host.isEmpty() || !SecurityUtil.checkSSRFWithoutRedirect("http://" + host + "/")) {
+            throw new IllegalArgumentException("[-] SSRF check failed");
+        }
     }
 }

@@ -1,5 +1,6 @@
 package org.joychou.controller;
 
+import org.springframework.web.util.HtmlUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.joychou.util.CookieUtils;
 import org.joychou.util.JwtUtils;
@@ -54,9 +55,13 @@ public class Jwt {
      * @return nickname
      */
     @GetMapping("/getName")
-    public String getNickname(@CookieValue(COOKIE_NAME) String user_cookie) {
+    public String getNickname(@CookieValue(COOKIE_NAME) String user_cookie, HttpServletResponse response) {
         String nickname = JwtUtils.getNicknameByJavaJwt(user_cookie);
-        return "Current jwt user is " + nickname;
+        if (nickname == null) {
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            return "Invalid jwt token";
+        }
+        return "Current jwt user is " + HtmlUtils.htmlEscape(nickname);
     }
 
 }

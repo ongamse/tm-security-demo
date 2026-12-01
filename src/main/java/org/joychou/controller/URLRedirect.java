@@ -30,6 +30,10 @@ public class URLRedirect {
      */
     @GetMapping("/redirect")
     public String redirect(@RequestParam("url") String url) {
+        // Only same-site relative paths or allowlisted http/https hosts may be redirected to.
+        if (!SecurityUtil.isSafeRedirectTarget(url)) {
+            return "redirect:/";
+        }
         return "redirect:" + url;
     }
 
@@ -41,6 +45,11 @@ public class URLRedirect {
     @ResponseBody
     public static void setHeader(HttpServletRequest request, HttpServletResponse response) {
         String url = request.getParameter("url");
+        // Reject CR/LF and other control characters to prevent header injection.
+        if (!SecurityUtil.isSafeHeaderValue(url) || !SecurityUtil.isSafeRedirectTarget(url)) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
         response.setStatus(HttpServletResponse.SC_MOVED_PERMANENTLY); // 301 redirect
         response.setHeader("Location", url);
     }
@@ -53,6 +62,10 @@ public class URLRedirect {
     @ResponseBody
     public static void sendRedirect(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String url = request.getParameter("url");
+        if (!SecurityUtil.isSafeRedirectTarget(url)) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
         response.sendRedirect(url); // 302 redirect
     }
 
@@ -83,7 +96,7 @@ public class URLRedirect {
     public void sendRedirect_seccode(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         String url = request.getParameter("url");
-        if (SecurityUtil.checkURL(url) == null) {
+        if (!SecurityUtil.isSafeRedirectTarget(url)) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             response.getWriter().write("url forbidden");
             return;
