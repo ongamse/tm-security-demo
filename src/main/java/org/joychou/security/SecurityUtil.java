@@ -39,6 +39,28 @@ public class SecurityUtil {
 
 
     /**
+     * Check that a value is safe to place in an HTTP response header (no CR, LF or other
+     * control characters, which would allow header injection / response splitting).
+     * A null value injects nothing and is considered safe.
+     *
+     * @param value header value
+     * @return true if the value contains no control characters (horizontal tab is allowed)
+     */
+    public static boolean isSafeHeaderValue(String value) {
+        if (value == null) {
+            return true;
+        }
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if ((ch < 0x20 && ch != '\t') || ch == 0x7f) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+
+    /**
      * Get http url host.
      *
      * @param url url

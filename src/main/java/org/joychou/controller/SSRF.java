@@ -128,6 +128,12 @@ public class SSRF {
             }
 
             String downLoadImgFileName = WebUtils.getNameWithoutExtension(url) + "." + WebUtils.getFileExtension(url);
+            // Fail closed if the file name could inject CR/LF or control characters into the header.
+            if (!SecurityUtil.isSafeHeaderValue(downLoadImgFileName)) {
+                logger.error("[-] Invalid file name in url");
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                return;
+            }
             // download
             response.setHeader("content-disposition", "attachment;fileName=" + downLoadImgFileName);
 
