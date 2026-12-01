@@ -82,13 +82,21 @@ public class JwtUtils {
     }
 
 
+    /**
+     * Get the nickname claim from a token, only after its signature and expiry are verified.
+     *
+     * @param token token
+     * @return nickname, or null if the token is invalid.
+     */
     public static String getNicknameByJavaJwt(String token) {
-        // If the signature is not verified, there will be security issues.
-        if (!verifyTokenByJavaJwt(token)) {
-            log.error("token is invalid");
+        try {
+            JWTVerifier verifier = JWT.require(Algorithm.HMAC256(SECRET)).build();
+            // Read claims only from the verified token, never from an unverified decode.
+            return verifier.verify(token).getClaim("nickname").asString();
+        } catch (JWTVerificationException exception) {
+            log.error("token is invalid: {}", exception.toString());
             return null;
         }
-        return JWT.decode(token).getClaim("nickname").asString();
     }
 
 
