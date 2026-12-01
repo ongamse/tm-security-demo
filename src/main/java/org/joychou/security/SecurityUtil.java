@@ -12,12 +12,18 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLDecoder;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 
 public class SecurityUtil {
 
     private static final Pattern FILTER_PATTERN = Pattern.compile("^[a-zA-Z0-9_/\\.-]+$");
+    private static final Pattern OPTION_PATTERN = Pattern.compile("^-[a-zA-Z]+$");
+    private static final Set<String> ALLOWED_COMMANDS = new HashSet<String>(
+            Arrays.asList("whoami", "pwd", "date", "id", "hostname", "uname", "ls"));
     private static Logger logger = LoggerFactory.getLogger(SecurityUtil.class);
 
 
@@ -205,6 +211,39 @@ public class SecurityUtil {
         }
 
         return input;
+    }
+
+
+    /**
+     * Parse a user supplied command line into an argv array for a process API that does not use a shell.
+     * The program must be on a fixed allowlist and every argument must match {@link #FILTER_PATTERN}
+     * and must not start with '-' unless it is a short option made of letters (e.g. -la).
+     *
+     * @param cmdLine user supplied command line
+     * @return argv array, or null if the command is not allowed
+     */
+    public static String[] safeCommand(String cmdLine) {
+        if (cmdLine == null) {
+            return null;
+        }
+        String trimmed = cmdLine.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        String[] argv = trimmed.split("\\s+");
+        if (!ALLOWED_COMMANDS.contains(argv[0])) {
+            return null;
+        }
+        for (int i = 1; i < argv.length; i++) {
+            String arg = argv[i];
+            if (!FILTER_PATTERN.matcher(arg).matches()) {
+                return null;
+            }
+            if (arg.startsWith("-") && !OPTION_PATTERN.matcher(arg).matches()) {
+                return null;
+            }
+        }
+        return argv;
     }
 
 
