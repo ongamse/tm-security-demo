@@ -61,6 +61,72 @@ public class SecurityUtil {
 
 
     /**
+     * Strictly parse an absolute http/https url. Rejects control characters (CR/LF), backslashes,
+     * userinfo ("user@host" tricks), a missing host and any non http/https scheme.
+     *
+     * @param url url
+     * @return the parsed URI, or null if the url is not a strict absolute http/https url
+     */
+    private static URI parseStrictHttpUri(String url) {
+        if (url == null || !isSafeHeaderValue(url) || url.indexOf('\\') != -1 || !isHttp(url)) {
+            return null;
+        }
+        try {
+            URI uri = new URI(url);
+            String scheme = uri.getScheme();
+            if (scheme == null || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))) {
+                return null;
+            }
+            if (uri.getHost() == null || uri.getRawUserInfo() != null) {
+                return null;
+            }
+            return uri;
+        } catch (URISyntaxException e) {
+            return null;
+        }
+    }
+
+
+    /**
+     * Get the lower-cased host of a strict absolute http/https url.
+     *
+     * @param url url
+     * @return host, or null if the url is not a strict absolute http/https url
+     */
+    public static String getStrictHttpHost(String url) {
+        URI uri = parseStrictHttpUri(url);
+        return uri == null ? null : uri.getHost().toLowerCase();
+    }
+
+
+    /**
+     * Check that a redirect destination is either a same-site relative path or an absolute
+     * http/https url whose host is allowed by {@link #checkURL(String)}.
+     * Protocol-relative urls ("//host"), backslash tricks, userinfo tricks and CR/LF are rejected.
+     *
+     * @param url redirect destination
+     * @return true if it is safe to redirect to
+     */
+    public static boolean isSafeRedirectTarget(String url) {
+        if (url == null || url.isEmpty()) {
+            return false;
+        }
+        if (url.charAt(0) == '/') {
+            if (url.startsWith("//") || url.indexOf('\\') != -1 || !isSafeHeaderValue(url)) {
+                return false;
+            }
+            try {
+                URI uri = new URI(url);
+                return uri.getScheme() == null && uri.getRawAuthority() == null;
+            } catch (URISyntaxException e) {
+                return false;
+            }
+        }
+        return parseStrictHttpUri(url) != null && checkURL(url) != null;
+    }
+
+
+    /**
      * Get http url host.
      *
      * @param url url
