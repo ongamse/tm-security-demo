@@ -30,15 +30,23 @@ public class Cors {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return "Invalid origin.";
         }
-        response.setHeader("Access-Control-Allow-Origin", origin); // set origin from header
-        response.setHeader("Access-Control-Allow-Credentials", "true");  // allow cookie
+        // Only reflect the origin when it exactly matches the configured allowlist.
+        response.addHeader("Vary", "Origin");
+        if (origin != null && SecurityUtil.isAllowedCorsOrigin(origin)) {
+            response.setHeader("Access-Control-Allow-Origin", origin);
+            response.setHeader("Access-Control-Allow-Credentials", "true");  // allow cookie
+        }
         return info;
     }
 
     @GetMapping("/vuln/setHeader")
-    public String vuls2(HttpServletResponse response) {
-        // 后端设置Access-Control-Allow-Origin为*的情况下，跨域的时候前端如果设置withCredentials为true会异常
-        response.setHeader("Access-Control-Allow-Origin", "*");
+    public String vuls2(HttpServletRequest request, HttpServletResponse response) {
+        // Never use a wildcard origin: only allow exact origins from the configured allowlist (no credentials).
+        String origin = request.getHeader("Origin");
+        response.addHeader("Vary", "Origin");
+        if (origin != null && SecurityUtil.isAllowedCorsOrigin(origin)) {
+            response.setHeader("Access-Control-Allow-Origin", origin);
+        }
         return info;
     }
 
@@ -112,12 +120,15 @@ public class Cors {
 
         // 如果origin不为空并且origin不在白名单内，认定为不安全。
         // 如果origin为空，表示是同域过来的请求或者浏览器直接发起的请求。
-        if (origin != null && (SecurityUtil.checkURL(origin) == null
-                || !SecurityUtil.isSafeHeaderValue(origin))) {
+        // 白名单为配置项(joychou.security.cors.allowed.origins)，只做精确匹配。
+        if (origin != null && !SecurityUtil.isAllowedCorsOrigin(origin)) {
             return "Origin is not safe.";
         }
-        response.setHeader("Access-Control-Allow-Origin", origin);
-        response.setHeader("Access-Control-Allow-Credentials", "true");
+        response.addHeader("Vary", "Origin");
+        if (origin != null) {
+            response.setHeader("Access-Control-Allow-Origin", origin);
+            response.setHeader("Access-Control-Allow-Credentials", "true");
+        }
         return LoginUtils.getUserInfo2JsonStr(request);
     }
 

@@ -61,6 +61,38 @@ public class SecurityUtil {
 
 
     /**
+     * Check a request Origin against the configured CORS allowlist
+     * (joychou.security.cors.allowed.origins) using an exact string comparison.
+     * No suffix / contains / regex matching, and wildcard or "null" entries are ignored.
+     *
+     * @param origin value of the request Origin header
+     * @return true only if the origin exactly equals a configured trusted origin
+     */
+    public static boolean isAllowedCorsOrigin(String origin) {
+        if (origin == null || !isSafeHeaderValue(origin)) {
+            return false;
+        }
+        String[] allowed = WebConfig.getCorsAllowedOrigins();
+        if (allowed == null) {
+            return false;
+        }
+        for (String candidate : allowed) {
+            if (candidate == null) {
+                continue;
+            }
+            String trusted = candidate.trim();
+            if (trusted.isEmpty() || "*".equals(trusted) || "null".equals(trusted)) {
+                continue;
+            }
+            if (trusted.equals(origin)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    /**
      * Strictly parse an absolute http/https url. Rejects control characters (CR/LF), backslashes,
      * userinfo ("user@host" tricks), a missing host and any non http/https scheme.
      *
